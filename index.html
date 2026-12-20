@@ -2,7 +2,7 @@
 <!-- saved from url=(0060)https://newrajlaxmijewellers6-droid.github.io/ketan-finance/ -->
 <html lang="en"><head><meta http-equiv="Content-Type" content="text/html; charset=UTF-8">
 
-<meta name="viewport" content="width=device-width,initial-scale=1.0,maximum-scale=1.0,user-scalable=no">
+<meta name="viewport" content="width=device-width,initial-scale=1.0,viewport-fit=cover">
 <meta name="apple-mobile-web-app-capable" content="yes">
 <meta name="theme-color" content="#5C4000">
 <title>Ketan Verma Finance</title>
@@ -117,6 +117,29 @@ select{background-image:url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/
 .tot-box{background:var(--cream);border:1.5px solid var(--gold2);border-radius:12px;padding:12px;margin-bottom:10px;display:grid;grid-template-columns:1fr 1fr 1fr;gap:8px;}
 .tl{font-size:11px;color:var(--t3);font-weight:700;margin-bottom:2px;text-transform:uppercase;}.tv{font-size:16px;font-weight:700;}
 .empty{text-align:center;color:var(--t4);padding:28px;font-size:14px;}
+/* ═══ RESPONSIVE: mobile / tablet / desktop ═══ */
+.nav{padding-bottom:env(safe-area-inset-bottom,0px);}
+@media (min-width:700px){
+  body{font-size:16px;}
+  .page{max-width:860px;padding:16px;padding-bottom:96px;}
+  .sum{grid-template-columns:repeat(3,1fr);gap:12px;}
+  .r2{gap:14px;}
+  .add-g4{grid-template-columns:130px 1fr 130px 90px;gap:10px;}
+  .add-g4 input,.add-g4 select{font-size:14px !important;}
+  .top{padding:14px max(24px,calc((100% - 860px)/2));}
+  .nav{max-width:560px;width:100%;left:50%;right:auto;transform:translateX(-50%);border:2px solid var(--gold2);border-bottom:none;border-radius:14px 14px 0 0;}
+  .ni{padding:10px 0 7px;font-size:11px;}
+  .btn,.tbtn{cursor:pointer;}
+  .btn:hover,.tbtn:hover{filter:brightness(.96);}
+  .pc-hdr:hover{background:var(--cream3);}
+  td,th{font-size:13px;}
+}
+@media (min-width:1100px){
+  .page{max-width:1120px;}
+  .sum{grid-template-columns:repeat(5,1fr);}
+  .top{padding:14px max(32px,calc((100% - 1120px)/2));}
+  .add-g4{grid-template-columns:150px 1fr 160px 110px;}
+}
 @media print{
   body{background:#fff !important;}
   .nav,.top,.add-txn,.brow,.xb,.flt,.no-print,.no-print-overlay,.clr-box{display:none!important;}
