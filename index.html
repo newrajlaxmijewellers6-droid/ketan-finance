@@ -185,6 +185,19 @@ select{background-image:url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/
 <div class="page" id="pg-expense">
 <div class="sum" id="sg2"><div class="sc"><div class="sl">Total Credit</div><div class="sv gn">Rs 2,39,09,545.96</div></div><div class="sc"><div class="sl">Total Debit</div><div class="sv rd">Rs 2,28,05,149.29</div></div><div class="sc"><div class="sl">Int Mila</div><div class="sv or">Rs 3,000.00</div></div><div class="sc"><div class="sl">Int Diya</div><div class="sv bl">Rs 3,52,310.00</div></div><div class="sc"><div class="sl">Kharcha</div><div class="sv rd">Rs 3,99,712.00</div></div><div class="sc full"><div class="sl">Net Balance</div><div class="sv gn" style="font-size:22px;">Rs 7,04,684.67 (Aapka Hai)</div></div></div>
 <div class="fc no-print">
+<div class="fh">&#127968; Kholi Hisab (Maasik Kiraya)</div>
+<div class="fb">
+<div class="r2"><div class="fg"><label>Maasik Kiraya (Rs)</label><input type="number" id="kh_rent" inputmode="decimal" onchange="khRent()"></div>
+<div class="fg"><label>Hisab Shuru Month</label><input type="month" id="kh_start" onchange="khStart()"></div></div>
+<div class="r2"><div class="fg"><label>Date *</label><input type="date" id="kh_d" onchange="khDate()"></div>
+<div class="fg"><label>Kis Month Ka</label><input type="month" id="kh_m"></div></div>
+<div class="r2"><div class="fg"><label>Amount (Rs) *</label><input type="number" id="kh_a" inputmode="decimal" placeholder="50000"></div>
+<div class="fg"><label>Kaise Diya</label><select id="kh_mode"><option>Cash</option><option>GPay / UPI</option><option>RTGS / Bank</option><option>Cheque</option><option>Aur Kuch</option></select></div></div>
+<div class="r1 fg"><label>Note</label><input id="kh_n" placeholder="Optional"></div>
+<div class="brow"><button class="btn gold" style="flex:1" onclick="khAdd()">+ Kholi Payment Add</button></div>
+</div></div>
+<div id="khList"></div>
+<div class="fc no-print">
 <div class="fh blue">+ Kharcha Add Karo</div>
 <div class="fb">
 <div class="r2"><div class="fg"><label>Naam *</label><input id="en" placeholder="e.g. Grocery"></div>
@@ -310,8 +323,8 @@ function load(){
   var pl=el("partyList");if(pl)pl.innerHTML='<div class="empty">&#8987; Data load ho raha hai...</div>';
   fbGET("kv8",function(err,d){
     if(!err&&d&&d.p&&Array.isArray(d.p)&&d.p.length>0){
-      P=fixP(d.p||[]);EX=fixEx(d.ex||[]);
-      try{localStorage.setItem("kv8_p",JSON.stringify(P));localStorage.setItem("kv8_ex",JSON.stringify(EX));}catch(e){}
+      P=fixP(d.p||[]);EX=fixEx(d.ex||[]);KH=fixKH(d.kh);
+      try{localStorage.setItem("kv8_p",JSON.stringify(P));localStorage.setItem("kv8_ex",JSON.stringify(EX));localStorage.setItem("kv8_kh",JSON.stringify(KH));}catch(e){}
       setSync(true);renderAll();
     } else {
       loadLocal();
@@ -323,13 +336,68 @@ function load(){
 function loadLocal(){
   try{var d=localStorage.getItem("kv8_p");if(d){var x=JSON.parse(d);if(Array.isArray(x))P=fixP(x);}}catch(e){}
   try{var d=localStorage.getItem("kv8_ex");if(d){var x=JSON.parse(d);if(Array.isArray(x))EX=fixEx(x);}}catch(e){}
+  try{var d=localStorage.getItem("kv8_kh");if(d)KH=fixKH(JSON.parse(d));}catch(e){}
 }
-function fbSave(){try{fbPUT("kv8",{p:P,ex:EX},function(err){setSync(!err);});}catch(e){setSync(false);}}
+function fbSave(){try{fbPUT("kv8",{p:P,ex:EX,kh:KH},function(err){setSync(!err);});}catch(e){setSync(false);}}
 function save(){
-  try{localStorage.setItem("kv8_p",JSON.stringify(P));localStorage.setItem("kv8_ex",JSON.stringify(EX));}catch(e){}
+  try{localStorage.setItem("kv8_p",JSON.stringify(P));localStorage.setItem("kv8_ex",JSON.stringify(EX));localStorage.setItem("kv8_kh",JSON.stringify(KH));}catch(e){}
   fbSave();
 }
-function renderAll(){renderParties();renderExp();updateSum();}
+
+// ═══ KHOLI HISAB ═══
+var KH={rent:50000,start:"",pays:[]};
+function fixKH(k){k=k||{};return{rent:parseFloat(k.rent)||50000,start:(typeof k.start==="string"&&/^\d{4}-\d{2}$/.test(k.start))?k.start:"",pays:Array.isArray(k.pays)?k.pays.filter(Boolean):[]};}
+var KMN=["Jan","Feb","Mar","Apr","May","Jun","Jul","Aug","Sep","Oct","Nov","Dec"];
+function khML(m){var a=m.split("-");return KMN[+a[1]-1]+" "+a[0];}
+function khNext(m){var a=m.split("-"),y=+a[0],n=+a[1]+1;if(n>12){n=1;y++;}return y+"-"+(n<10?"0"+n:n);}
+function khDate(){var d=v("kh_d");if(d)el("kh_m").value=d.slice(0,7);}
+function khStart(){KH.start=v("kh_start")||"";save();renderKh();}
+function khRent(){var r=parseFloat(v("kh_rent"));if(r>0){KH.rent=r;el("kh_a").value=r;save();renderKh();}}
+function khAdd(){
+  var dt=v("kh_d"),am=parseFloat(v("kh_a")),m=v("kh_m"),no=v("kh_n").trim();
+  if(!dt||isNaN(am)||am<=0||!m){alert("Date, Amount aur Month zaroori hai!");return;}
+  KH.pays.push({id:Date.now(),date:dt,amt:am,mode:v("kh_mode"),month:m,note:no});
+  save();el("kh_n").value="";renderKh();
+}
+function khDel(id){if(!confirm("Ye Kholi payment delete karo?"))return;KH.pays=KH.pays.filter(function(x){return x.id!==id;});save();renderKh();}
+function renderKh(){
+  var c=el("khList");if(!c)return;
+  if(!el("kh_rent").value)el("kh_rent").value=KH.rent;
+  if(!el("kh_a").value)el("kh_a").value=KH.rent;
+  if(!el("kh_d").value)el("kh_d").value=td();
+  if(!el("kh_m").value)el("kh_m").value=td().slice(0,7);
+  el("kh_start").value=KH.start||"";
+  if(!KH.pays.length&&!KH.start){c.innerHTML='<div class="empty">Koi Kholi payment nahi. Upar se add karo, ya "Hisab Shuru Month" chuno.</div>';return;}
+  var ms=KH.pays.map(function(x){return x.month;}).sort(),cur=td().slice(0,7);
+  var cand=ms.slice();if(KH.start)cand.push(KH.start);cand.sort();
+  var start=cand[0],end=(ms.length&&ms[ms.length-1]>cur)?ms[ms.length-1]:cur,list=[];
+  for(var m=start;m<=end&&list.length<240;m=khNext(m))list.push(m);
+  var tPaid=0;KH.pays.forEach(function(x){tPaid+=x.amt;});
+  var tDue=list.length*KH.rent,net=tPaid-tDue;
+  var h='<div class="sec">Kholi Summary</div><div class="fc"><div class="fb" style="display:grid;grid-template-columns:1fr 1fr 1fr;gap:8px;text-align:center;">'
+   +'<div><div style="font-size:10px;color:var(--t3);font-weight:700;">KIRAYA BANTA</div><div style="font-weight:700;">Rs '+f(tDue)+'</div></div>'
+   +'<div><div style="font-size:10px;color:var(--t3);font-weight:700;">DIYA</div><div style="font-weight:700;color:var(--green);">Rs '+f(tPaid)+'</div></div>'
+   +'<div><div style="font-size:10px;color:var(--t3);font-weight:700;">'+(net<0?"BAAKI":"ADVANCE")+'</div><div style="font-weight:700;color:'+(net<0?"var(--red)":"var(--green)")+';">Rs '+f(Math.abs(net))+'</div></div>'
+   +'</div></div><div class="sec">Month-wise Payments</div>';
+  list.slice().reverse().forEach(function(m){
+    var pays=KH.pays.filter(function(x){return x.month===m;}).sort(function(a,b){return a.date<b.date?-1:1;});
+    var paid=0;pays.forEach(function(x){paid+=x.amt;});
+    var d=paid-KH.rent,bd,bc;
+    if(d===0||(d>0&&d<0.005)){bd="&#10003; Pura";bc="var(--green)";}
+    else if(d>0){bd="&#10003; Rs "+f(d)+" zyada";bc="var(--green)";}
+    else if(paid>0){bd="Baaki Rs "+f(-d);bc="var(--red)";}
+    else{bd="Nahi diya &middot; Rs "+f(KH.rent)+" baaki";bc="var(--red)";}
+    h+='<div class="pcard"><div style="padding:10px 12px;display:flex;justify-content:space-between;align-items:center;gap:8px;"><b>'+khML(m)+'</b><span style="font-size:12px;font-weight:700;color:'+bc+';">'+bd+'</span></div>';
+    pays.forEach(function(x){
+      h+='<div style="padding:7px 12px;border-top:1px solid var(--border);display:flex;justify-content:space-between;align-items:center;gap:8px;font-size:13px;">'
+       +'<div><div>'+x.date+' &middot; <b>'+x.mode+'</b></div>'+(x.note?'<div style="font-size:11px;color:var(--t3);">'+x.note.replace(/</g,"&lt;")+'</div>':'')+'</div>'
+       +'<div style="display:flex;align-items:center;gap:8px;"><b style="color:var(--green);">Rs '+f(x.amt)+'</b><button class="xb no-print" onclick="khDel('+x.id+')">&times;</button></div></div>';
+    });
+    h+='</div>';
+  });
+  c.innerHTML=h;
+}
+function renderAll(){renderParties();renderExp();updateSum();renderKh();}
 
 function addParty(){
   var nm=v("pn").trim();if(!nm){alert("Party ka naam likho!");return;}
