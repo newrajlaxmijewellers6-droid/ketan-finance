@@ -261,8 +261,9 @@ function ini(s){var w=s.trim().split(" ");return(w.length>1?w[0][0]+w[w.length-1
 function dago(s){var a=new Date(s),b=new Date();b.setHours(0,0,0,0);a.setHours(0,0,0,0);return Math.max(0,Math.floor((b-a)/86400000));}
 function dayDiff(a,b){var x=a.split("-"),y=b.split("-");return Math.round((Date.UTC(+y[0],+y[1]-1,+y[2])-Date.UTC(+x[0],+x[1]-1,+x[2]))/86400000);}
 // Interest days: txn date se pehle Full Clear tak (uske baad interest ruk jaata hai), warna aaj tak
-function dagoP(p,s){
+function dagoP(p,s,t){
   var end=td();
+  if(t&&t.closed&&t.closed<end)end=t.closed;
   (p.txns||[]).forEach(function(c){if(c.type==="CLR_FULL"&&c.date>=s&&c.date<end)end=c.date;});
   return Math.max(0,dayDiff(s,end));
 }
@@ -272,8 +273,8 @@ function normClears(){
   P.forEach(function(p){
     var bal=0;
     p.txns.forEach(function(t){
-      if(t.type==="CR")bal+=t.amt+calcI(t.amt,t.rate,dagoP(p,t.date),t.method);
-      else if(t.type==="DR")bal-=t.amt+calcI(t.amt,t.rate,dagoP(p,t.date),t.method);
+      if(t.type==="CR")bal+=t.amt+calcI(t.amt,t.rate,dagoP(p,t.date,t),t.method);
+      else if(t.type==="DR")bal-=t.amt+calcI(t.amt,t.rate,dagoP(p,t.date,t),t.method);
       else if(t.type==="EMI"||t.type==="INT_RECV")bal+=t.amt;
       else if(t.type==="INT_PAID")bal-=t.amt;
       else if(t.type==="CLR_PART"){if(bal>0)bal-=t.amt;else bal+=t.amt;}
@@ -350,10 +351,25 @@ function addTxn(pid){
   save();renderParties();updateSum();
   el("ta_"+pid).value="";el("tdesc_"+pid).value="";el("td_"+pid).value=td();
 }
+function closeTxn(pid,tid){
+  var p=P.find(function(x){return x.id===pid;});if(!p)return;
+  var t=p.txns.find(function(x){return x.id===tid;});if(!t||t.closed)return;
+  var cd=prompt("Is entry ko kis date pe close karna hai? (YYYY-MM-DD)",td());
+  if(!cd)return;cd=cd.trim();
+  if(!/^\d{4}-\d{2}-\d{2}$/.test(cd)||cd<t.date){alert("Date sahi likho (entry date se pehle nahi ho sakti)");return;}
+  var intr=calcI(t.amt,t.rate,dayDiff(t.date,cd),t.method),tot=Math.round((t.amt+intr)*100)/100;
+  if(!confirm("Entry close karo?\n\nRs "+f(t.amt)+" + interest Rs "+f(intr)+" = Rs "+f(tot)+"\nInterest "+cd+" pe ruk jayega."))return;
+  t.closed=cd;
+  p.txns.push({id:Date.now(),date:cd,type:t.type==="CR"?"DR":"CR",amt:tot,desc:"Entry close: "+(t.desc||f(t.amt)),rate:0,method:"simple",closes:t.id});
+  p.txns.sort(function(a,b){return new Date(a.date)-new Date(b.date);});
+  save();renderParties();updateSum();
+}
 function delTxn(pid,tid){
   if(!confirm("Transaction delete karo?"))return;
   var p=P.find(function(x){return x.id===pid;});if(!p)return;
-  p.txns=p.txns.filter(function(t){return t.id!==tid;});save();renderParties();updateSum();
+  var d=p.txns.find(function(x){return x.id===tid;});
+  if(d&&d.closes){var o=p.txns.find(function(x){return x.id===d.closes;});if(o)delete o.closed;}
+  p.txns=p.txns.filter(function(t){return t.id!==tid&&!(d&&d.closed&&t.closes===tid);});save();renderParties();updateSum();
 }
 function editTxn(pid,tid){var p=P.find(function(x){return x.id===pid;});if(!p)return;var t=p.txns.find(function(x){return x.id===tid;});if(!t)return;t.editing=!t.editing;save();renderParties();}
 function saveTxn(pid,tid){
@@ -370,7 +386,7 @@ function saveTxn(pid,tid){
 function getCashBal(p){
   var bal=0;
   p.txns.forEach(function(t){
-    var intr=(t.type==="CR"||t.type==="DR")?calcI(t.amt,t.rate,dagoP(p,t.date),t.method):0;
+    var intr=(t.type==="CR"||t.type==="DR")?calcI(t.amt,t.rate,dagoP(p,t.date,t),t.method):0;
     if(t.type==="CR")bal+=t.amt+intr;
     else if(t.type==="DR")bal-=(t.amt+intr);
     else if(t.type==="EMI"||t.type==="INT_RECV")bal+=t.amt;
@@ -412,7 +428,7 @@ function pStats(p){
   var tCR=0,tDR=0,tIR=0,tIP=0,bal=0,tClr=0;
   var goldIn=0,goldOut=0,goldBal=0,goldInt=0;
   p.txns.forEach(function(t){
-    var intr=(t.type==="CR"||t.type==="DR")?calcI(t.amt,t.rate,dagoP(p,t.date),t.method):0;
+    var intr=(t.type==="CR"||t.type==="DR")?calcI(t.amt,t.rate,dagoP(p,t.date,t),t.method):0;
     var tot=t.amt+intr;
     if(t.type==="CR"){tCR+=tot;bal+=tot;}
     else if(t.type==="DR"){tDR+=tot;bal-=tot;}
@@ -420,7 +436,7 @@ function pStats(p){
     else if(t.type==="INT_RECV"){tIR+=t.amt;tCR+=t.amt;bal+=t.amt;}
     else if(t.type==="INT_PAID"){tIP+=t.amt;tDR+=t.amt;bal-=t.amt;}
     else if(t.type==="CLR_FULL"||t.type==="CLR_PART"){tClr+=t.amt;if(bal>0)bal-=t.amt;else bal+=t.amt;}
-    else if(t.type==="GOLD_IN"){var gm=t.grams||t.amt;goldIn+=gm;goldBal+=gm;if(t.rate>0)goldInt+=calcGoldInt(gm,t.rate,dagoP(p,t.date));}
+    else if(t.type==="GOLD_IN"){var gm=t.grams||t.amt;goldIn+=gm;goldBal+=gm;if(t.rate>0)goldInt+=calcGoldInt(gm,t.rate,dagoP(p,t.date,t));}
     else if(t.type==="GOLD_OUT"){goldOut+=(t.grams||t.amt);goldBal-=(t.grams||t.amt);}
     else if(t.type==="GOLD_INT"){goldInt+=(t.grams||t.amt);goldBal+=(t.grams||t.amt);}
   });
@@ -443,7 +459,7 @@ function renderParties(){
       var hasG=p.txns.some(function(t){return t.type==="GOLD_IN"||t.type==="GOLD_OUT"||t.type==="GOLD_INT";});
       pbRows+='<tr><th>Date</th><th>Type</th><th>Vivaran</th><th>Rate</th><th>Interest / Calc.</th><th style="text-align:right">CR (Rs)</th><th style="text-align:right">DR (Rs)</th><th style="text-align:right">Balance</th>'+(hasG?'<th style="text-align:right;color:#FFE87C;">Gold CR</th><th style="text-align:right;color:#FFE87C;">Gold DR</th><th style="text-align:right;color:#FFE87C;">Gold Bal</th>':'')+'<th class="no-print"></th></tr>';
       p.txns.forEach(function(t){
-        var d=dagoP(p,t.date),intr=(t.type==="CR"||t.type==="DR")?calcI(t.amt,t.rate,d,t.method):0,tot=t.amt+intr;
+        var d=dagoP(p,t.date,t),intr=(t.type==="CR"||t.type==="DR")?calcI(t.amt,t.rate,d,t.method):0,tot=t.amt+intr;
         var crA="",drA="",tLabel="",ic="",rShow="-",gCrA="",gDrA="";
         var rowBg=t.isClear?"background:#F0FFF8;":"";
         if(t.type==="CR"){runBal+=tot;crA=f(tot);tLabel='<span class="bdg b-cr">Cash CR</span>';rShow=t.rate>0?t.rate+"%":"-";ic=intr>0?iDesc(t.amt,t.rate,d,t.method):"";}
@@ -461,7 +477,7 @@ function renderParties(){
           pbRows+='<tr style="background:var(--cream);"><td><input type="date" id="et_date_'+t.id+'" value="'+t.date+'" style="min-height:34px;font-size:12px;padding:4px 6px;"/></td><td><select id="et_type_'+t.id+'" style="min-height:34px;font-size:12px;padding:4px 6px;"><option value="CR"'+(t.type==="CR"?" selected":"")+'>Credit</option><option value="DR"'+(t.type==="DR"?" selected":"")+'>Debit</option><option value="EMI"'+(t.type==="EMI"?" selected":"")+'>EMI</option><option value="INT_RECV"'+(t.type==="INT_RECV"?" selected":"")+'>Int Mila</option><option value="INT_PAID"'+(t.type==="INT_PAID"?" selected":"")+'>Int Diya</option><option value="CLR_FULL"'+(t.type==="CLR_FULL"?" selected":"")+'>Full Clear</option><option value="CLR_PART"'+(t.type==="CLR_PART"?" selected":"")+'>Part Clear</option></select></td><td><input id="et_desc_'+t.id+'" value="'+(t.desc||"")+'" style="min-height:34px;font-size:12px;padding:4px 6px;"/></td><td><input type="number" id="et_rate_'+t.id+'" value="'+t.rate+'" style="min-height:34px;font-size:12px;padding:4px 6px;width:60px;" inputmode="decimal"/></td><td>-</td><td colspan="2"><input type="number" id="et_amt_'+t.id+'" value="'+t.amt+'" style="min-height:34px;font-size:13px;font-weight:700;padding:4px 6px;" inputmode="decimal"/></td><td><button class="btn sm gn" onclick="saveTxn('+p.id+','+t.id+')">Save</button><button class="btn sm" onclick="editTxn('+p.id+','+t.id+')" style="margin-top:4px">Cancel</button></td></tr>';
         } else {
           var gc=hasG?('<td class="td-cr" style="color:var(--gold);">'+(gCrA||"")+'</td><td class="td-dr" style="color:var(--red);">'+(gDrA||"")+'</td><td style="text-align:right;font-weight:700;color:var(--gold);font-size:12px;">'+((gCrA||gDrA)?f(Math.abs(goldRunBal))+"gm":"")+'</td>'):"";
-          pbRows+='<tr style="'+rowBg+'"><td style="white-space:nowrap;font-size:11px;color:var(--t2);">'+t.date+'</td><td>'+tLabel+'</td><td style="font-size:12px;">'+(t.desc||"-")+(ic?'<div class="td-ic">'+ic+'</div>':"")+'</td><td style="font-size:11px;color:var(--gold);">'+rShow+'</td><td style="font-size:11px;color:var(--t3);">-</td><td class="td-cr">'+(crA?"Rs "+crA:"")+'</td><td class="td-dr">'+(drA?"Rs "+drA:"")+'</td><td class="td-bal '+bc+'">Rs '+f(Math.abs(runBal))+'<br/><span style="font-size:9px;color:var(--t4);">'+(runBal>=0?"CR":"DR")+'</span></td>'+gc+'<td class="no-print" style="white-space:nowrap;"><button class="btn sm or" onclick="editTxn('+p.id+','+t.id+')">Edit</button> <button class="btn sm rd" onclick="delTxn('+p.id+','+t.id+')">Del</button></td></tr>';
+          pbRows+='<tr style="'+rowBg+'"><td style="white-space:nowrap;font-size:11px;color:var(--t2);">'+t.date+'</td><td>'+tLabel+'</td><td style="font-size:12px;">'+(t.desc||"-")+(ic?'<div class="td-ic">'+ic+'</div>':"")+'</td><td style="font-size:11px;color:var(--gold);">'+rShow+'</td><td style="font-size:11px;color:var(--t3);">-</td><td class="td-cr">'+(crA?"Rs "+crA:"")+'</td><td class="td-dr">'+(drA?"Rs "+drA:"")+'</td><td class="td-bal '+bc+'">Rs '+f(Math.abs(runBal))+'<br/><span style="font-size:9px;color:var(--t4);">'+(runBal>=0?"CR":"DR")+'</span></td>'+gc+'<td class="no-print" style="white-space:nowrap;">'+(((t.type==="CR"||t.type==="DR")&&!t.closed)?'<button class="btn sm gn" onclick="closeTxn('+p.id+','+t.id+')">Close</button> ':'')+(t.closed?'<span style="font-size:10px;color:var(--green);">&#10003; Closed '+t.closed+'</span> ':'')+'<button class="btn sm or" onclick="editTxn('+p.id+','+t.id+')">Edit</button> <button class="btn sm rd" onclick="delTxn('+p.id+','+t.id+')">Del</button></td></tr>';
         }
       });
     }
@@ -523,7 +539,7 @@ function buildRows(filter,month){
       if(filter!=="all"&&filter!==t.type&&filter!==tf)return;
       if(filter==="EXP")return;
       if(month&&!t.date.startsWith(month))return;
-      var d=dagoP(p,t.date),intr=(t.type==="CR"||t.type==="DR")?calcI(t.amt,t.rate,d,t.method):0;
+      var d=dagoP(p,t.date,t),intr=(t.type==="CR"||t.type==="DR")?calcI(t.amt,t.rate,d,t.method):0;
       var isClear=t.type==="CLR_FULL"||t.type==="CLR_PART";
       var isGold=t.type==="GOLD_IN"||t.type==="GOLD_OUT"||t.type==="GOLD_INT";
       var bc=isClear?"b-clr":(t.type==="CR"||t.type==="EMI"||t.type==="INT_RECV"||isGold?"b-cr":"b-dr");
@@ -561,7 +577,7 @@ function printPartyLedger(pid){
   var st=pStats(p),runBal=0,goldBal=0;
   var rows="";
   p.txns.forEach(function(t){
-    var d=dagoP(p,t.date),intr=(t.type==="CR"||t.type==="DR")?calcI(t.amt,t.rate,d,t.method):0,tot=t.amt+intr;
+    var d=dagoP(p,t.date,t),intr=(t.type==="CR"||t.type==="DR")?calcI(t.amt,t.rate,d,t.method):0,tot=t.amt+intr;
     var crA="",drA="",tl="",ic="",rShow=t.rate>0?t.rate+"%":"";
     if(t.type==="CR"){runBal+=tot;crA=f(tot);tl="Credit";ic=intr>0?iDesc(t.amt,t.rate,d,t.method):"";}
     else if(t.type==="DR"){runBal-=tot;drA=f(tot);tl="Debit";ic=intr>0?iDesc(t.amt,t.rate,d,t.method):"";}
@@ -588,7 +604,7 @@ function csvParty(pid){
   var st=pStats(p),rb=0;
   var csv="KETAN VERMA LEDGER\nParty: "+p.name+"\nDate: "+td()+"\n\nDate,Type,Vivaran,Rate%,Amount,Balance\n";
   p.txns.forEach(function(t){
-    var d=dagoP(p,t.date),intr=(t.type==="CR"||t.type==="DR")?calcI(t.amt,t.rate,d,t.method):0,tot=t.amt+intr;
+    var d=dagoP(p,t.date,t),intr=(t.type==="CR"||t.type==="DR")?calcI(t.amt,t.rate,d,t.method):0,tot=t.amt+intr;
     var cr="",dr="",tl="";
     if(t.type==="CR"){rb+=tot;cr=f(tot);tl="Credit";}
     else if(t.type==="DR"){rb-=tot;dr=f(tot);tl="Debit";}
@@ -624,7 +640,7 @@ function doCSV(){
     var st=pStats(p),rb=0;
     csv+="Party: "+p.name+"\nDate,Type,Vivaran,Amount,Balance\n";
     p.txns.forEach(function(t){
-      var d=dagoP(p,t.date),intr=(t.type==="CR"||t.type==="DR")?calcI(t.amt,t.rate,d,t.method):0,tot=t.amt+intr;
+      var d=dagoP(p,t.date,t),intr=(t.type==="CR"||t.type==="DR")?calcI(t.amt,t.rate,d,t.method):0,tot=t.amt+intr;
       if(t.type==="CR"||t.type==="EMI"||t.type==="INT_RECV")rb+=tot;
       else if(t.type==="CLR_FULL"||t.type==="CLR_PART"){if(rb>0)rb-=t.amt;else rb+=t.amt;}
       else rb-=tot;
